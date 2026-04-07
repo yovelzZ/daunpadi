@@ -1,0 +1,1540 @@
+{% extends "base.html" %}
+
+{% block title %}Dataset Management - DaunPadi Admin{% endblock %}
+{% block page_title %}Dataset Management{% endblock %}
+
+{% block extra_head %}
+<style>
+    .dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 40px;
+        text-align: center;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.drag-over {
+        border-color: #22c55e;
+        background-color: #f0fdf4;
+    }
+    .dropzone.drag-over {
+        transform: scale(1.01);
+    }
+    
+    .file-item {
+        transition: all 0.2s ease;
+    }
+    .file-item:hover {
+        background-color: #f0fdf4;
+    }
+    .file-item.selected {
+        background-color: #dcfce7;
+        border-color: #22c55e;
+    }
+    
+    .folder-icon {
+        color: #fbbf24;
+    }
+    .image-icon {
+        color: #3b82f6;
+    }
+    
+    .breadcrumb-item:not(:last-child)::after {
+        content: '/';
+        margin: 0 8px;
+        color: #9ca3af;
+    }
+    
+    .image-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 12px;
+    }
+    
+    .image-card {
+        position: relative;
+        aspect-ratio: 1;
+        border-radius: 8px;
+        overflow: hidden;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .image-card:hover {
+        transform: scale(1.02);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .image-card.selected {
+        ring: 3px solid #22c55e;
+        box-shadow: 0 0 0 3px #22c55e;
+    }
+    .image-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .image-card .checkbox {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 10;
+    }
+    .image-card .filename {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 4px 8px;
+        background: linear-gradient(transparent, rgba(0,0,0,0.7));
+        color: white;
+        font-size: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    .progress-ring {
+        transform: rotate(-90deg);
+    }
+    .progress-ring-circle {
+        transition: stroke-dashoffset 0.3s;
+    }
+    
+    /* Modal styles */
+    .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.5);
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .modal-content {
+        background: white;
+        border-radius: 16px;
+        max-width: 90%;
+        max-height: 90%;
+        overflow: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Header with Actions -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-800">Dataset Management</h1>
+            <p class="text-sm text-gray-500 mt-1">Kelola dataset untuk training model</p>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="showUploadModal()" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium shadow-lg shadow-green-500/30 hover:shadow-green-500/40 transition-all flex items-center gap-2">
+                <i class="bi bi-cloud-upload"></i>
+                Upload Dataset
+            </button>
+            <button onclick="showCreateDatasetModal()" class="px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-all flex items-center gap-2">
+                <i class="bi bi-folder-plus"></i>
+                New Dataset
+            </button>
+            <button onclick="showScanModal()" class="px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-all flex items-center gap-2">
+                <i class="bi bi-search"></i>
+                Scan Existing
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <!-- Sidebar - Dataset List -->
+        <div class="lg:col-span-1">
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-4 border-b border-gray-100">
+                    <h3 class="font-semibold text-gray-800">Datasets</h3>
+                </div>
+                <div class="p-2 max-h-[500px] overflow-y-auto" id="dataset-list">
+                    <!-- Dataset items will be loaded here -->
+                    <div class="text-center py-8 text-gray-400">
+                        <i class="bi bi-folder2 text-3xl"></i>
+                        <p class="text-sm mt-2">Loading datasets...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Area - File Explorer -->
+        <div class="lg:col-span-3">
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <!-- Breadcrumb & Actions -->
+                <div class="p-4 border-b border-gray-100 flex items-center justify-between gap-4">
+                    <div class="flex items-center text-sm" id="breadcrumb">
+                        <span class="text-gray-400">Select a dataset to browse</span>
+                    </div>
+                    <div class="flex items-center gap-2" id="explorer-actions" style="display: none;">
+                        <button onclick="showCreateClassModal()" class="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-all flex items-center gap-1">
+                            <i class="bi bi-folder-plus"></i>
+                            New Class
+                        </button>
+                        <button onclick="uploadToClass()" id="btn-upload-images" class="px-3 py-1.5 text-sm bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition-all flex items-center gap-1" style="display: none;">
+                            <i class="bi bi-image"></i>
+                            Add Images
+                        </button>
+                        <button onclick="deleteSelected()" id="btn-delete-selected" class="px-3 py-1.5 text-sm bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-all flex items-center gap-1" style="display: none;">
+                            <i class="bi bi-trash"></i>
+                            Delete Selected (<span id="selected-count">0</span>)
+                        </button>
+                        <button onclick="syncDataset()" class="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-all flex items-center gap-1">
+                            <i class="bi bi-arrow-repeat"></i>
+                            Sync
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Content Area -->
+                <div class="p-4 min-h-[400px]" id="explorer-content">
+                    <div class="flex flex-col items-center justify-center py-16 text-gray-400">
+                        <i class="bi bi-folder2-open text-5xl mb-3"></i>
+                        <p class="text-lg font-medium">No dataset selected</p>
+                        <p class="text-sm">Select a dataset from the sidebar or upload a new one</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Dataset Modal -->
+<div id="upload-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-2xl p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Upload Dataset</h3>
+            <button onclick="closeModal('upload-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <div class="space-y-4">
+            <!-- Dataset name input -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Dataset Name</label>
+                <input type="text" id="upload-dataset-name" placeholder="e.g., Citra Daun Padi V2" 
+                       class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                <p class="text-xs text-gray-500 mt-1">Leave empty to add to existing dataset</p>
+            </div>
+            
+            <!-- Or select existing -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Or Add to Existing Dataset</label>
+                <select id="upload-target-dataset" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                    <option value="">-- Create New Dataset --</option>
+                </select>
+            </div>
+            
+            <!-- Upload Methods -->
+            <div class="grid grid-cols-2 gap-4 mt-6">
+                <!-- Zip Upload -->
+                <div class="dropzone" id="zip-dropzone" onclick="document.getElementById('zip-input').click()">
+                    <input type="file" id="zip-input" accept=".zip" class="hidden" onchange="handleZipUpload(this)">
+                    <i class="bi bi-file-zip text-4xl text-gray-400 mb-3"></i>
+                    <p class="font-medium text-gray-700">Upload ZIP File</p>
+                    <p class="text-sm text-gray-500">Drag & drop or click to browse</p>
+                </div>
+                
+                <!-- Folder Upload -->
+                <div class="dropzone" id="folder-dropzone" onclick="document.getElementById('folder-input').click()">
+                    <input type="file" id="folder-input" webkitdirectory directory multiple class="hidden" onchange="handleFolderUpload(this)">
+                    <i class="bi bi-folder text-4xl text-gray-400 mb-3"></i>
+                    <p class="font-medium text-gray-700">Upload Folder</p>
+                    <p class="text-sm text-gray-500">Select entire folder structure</p>
+                </div>
+            </div>
+            
+            <!-- Upload Progress -->
+            <div id="upload-progress" class="hidden mt-6">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-gray-700">Uploading...</span>
+                    <span id="upload-percent" class="text-sm text-gray-600">0%</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="upload-bar" class="bg-green-500 h-2.5 rounded-full transition-all" style="width: 0%"></div>
+                </div>
+                <p id="upload-status" class="text-xs text-gray-500 mt-2">Processing...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create Dataset Modal -->
+<div id="create-dataset-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Create New Dataset</h3>
+            <button onclick="closeModal('create-dataset-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <form onsubmit="createDataset(event)">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Dataset Name</label>
+                    <input type="text" id="new-dataset-name" required placeholder="e.g., Citra Daun Padi" 
+                           class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Description (Optional)</label>
+                    <textarea id="new-dataset-desc" rows="3" placeholder="Describe this dataset..." 
+                              class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('create-dataset-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Create Dataset</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Create Class Modal -->
+<div id="create-class-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Create New Class</h3>
+            <button onclick="closeModal('create-class-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <form onsubmit="createClass(event)">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Class Name</label>
+                    <input type="text" id="new-class-name" required placeholder="e.g., blast, blight, tungro" 
+                           class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                    <p class="text-xs text-gray-500 mt-1">This will create a folder for this disease class</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Description (Optional)</label>
+                    <textarea id="new-class-desc" rows="2" placeholder="Describe this class..." 
+                              class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('create-class-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Create Class</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Scan Existing Modal -->
+<div id="scan-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Scan Existing Folder</h3>
+            <button onclick="closeModal('scan-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <form onsubmit="scanExisting(event)">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Folder Path</label>
+                    <input type="text" id="scan-path" required placeholder="e.g., Citra Daun Padi" 
+                           class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                    <p class="text-xs text-gray-500 mt-1">Relative path from project root or absolute path</p>
+                </div>
+                <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                    <p class="text-sm text-blue-800">
+                        <i class="bi bi-info-circle mr-2"></i>
+                        System will scan the folder structure and import classes and images to database.
+                    </p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('scan-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Scan & Import</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Image Upload Modal (for adding to specific class) -->
+<div id="image-upload-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-lg p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Upload Images</h3>
+            <button onclick="closeModal('image-upload-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <div class="dropzone" id="image-dropzone" onclick="document.getElementById('image-input').click()">
+            <input type="file" id="image-input" accept="image/*" multiple class="hidden" onchange="handleImageUpload(this)">
+            <i class="bi bi-images text-4xl text-gray-400 mb-3"></i>
+            <p class="font-medium text-gray-700">Upload Images</p>
+            <p class="text-sm text-gray-500">Drag & drop images or click to browse</p>
+            <p class="text-xs text-gray-400 mt-2">Supports: PNG, JPG, JPEG, GIF, BMP, WebP</p>
+        </div>
+        
+        <div id="image-upload-progress" class="hidden mt-4">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700">Uploading...</span>
+                <span id="image-upload-percent" class="text-sm text-gray-600">0%</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-2.5">
+                <div id="image-upload-bar" class="bg-green-500 h-2.5 rounded-full transition-all" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Image Preview Modal -->
+<div id="preview-modal" class="modal-backdrop hidden" onclick="if(event.target === this) closeModal('preview-modal')">
+    <div class="modal-content p-4 max-w-4xl">
+        <div class="flex items-center justify-between mb-4">
+            <h3 id="preview-filename" class="font-semibold text-gray-800 truncate"></h3>
+            <button onclick="closeModal('preview-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        <img id="preview-image" src="" alt="Preview" class="max-w-full max-h-[70vh] mx-auto rounded-lg">
+        <div id="preview-info" class="mt-4 text-sm text-gray-600 text-center"></div>
+    </div>
+</div>
+
+<!-- Confirm Delete Modal -->
+<div id="confirm-delete-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-sm p-6 text-center">
+        <div class="w-16 h-16 mx-auto mb-4 bg-red-100 rounded-full flex items-center justify-center">
+            <i class="bi bi-trash text-3xl text-red-500"></i>
+        </div>
+        <h3 class="text-xl font-bold text-gray-800 mb-2">Confirm Delete</h3>
+        <p id="delete-message" class="text-gray-600 mb-6">Are you sure you want to delete this?</p>
+        <div class="flex justify-center gap-3">
+            <button onclick="closeModal('confirm-delete-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+            <button id="confirm-delete-btn" onclick="confirmDelete()" class="px-4 py-2.5 bg-red-500 text-white rounded-xl font-medium hover:bg-red-600">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Dataset Actions Modal -->
+<div id="dataset-actions-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-sm p-0 overflow-hidden">
+        <div class="bg-gradient-to-r from-green-500 to-emerald-600 p-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-folder-fill text-white text-xl"></i>
+                </div>
+                <div class="text-white">
+                    <p class="text-xs opacity-80">Dataset</p>
+                    <p id="dataset-action-name" class="font-bold text-lg"></p>
+                </div>
+            </div>
+        </div>
+        <div class="p-2">
+            <button onclick="handleDatasetAction('active')" class="w-full px-4 py-3 text-left hover:bg-gray-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-check-circle text-green-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-gray-800">Set as Active</p>
+                    <p class="text-xs text-gray-500">Use this dataset for training</p>
+                </div>
+            </button>
+            <button onclick="handleDatasetAction('rename')" class="w-full px-4 py-3 text-left hover:bg-gray-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-pencil text-blue-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-gray-800">Rename</p>
+                    <p class="text-xs text-gray-500">Change dataset name</p>
+                </div>
+            </button>
+            <button onclick="handleDatasetAction('sync')" class="w-full px-4 py-3 text-left hover:bg-gray-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-arrow-repeat text-purple-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-gray-800">Sync with Filesystem</p>
+                    <p class="text-xs text-gray-500">Update image counts from disk</p>
+                </div>
+            </button>
+            <div class="border-t border-gray-100 my-2"></div>
+            <button onclick="handleDatasetAction('delete')" class="w-full px-4 py-3 text-left hover:bg-red-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-trash text-red-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-red-600">Delete Dataset</p>
+                    <p class="text-xs text-gray-500">Remove dataset and all images</p>
+                </div>
+            </button>
+        </div>
+        <div class="p-4 border-t border-gray-100">
+            <button onclick="closeModal('dataset-actions-modal')" class="w-full px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all">
+                Cancel
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Dataset Modal -->
+<div id="rename-dataset-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Rename Dataset</h3>
+            <button onclick="closeModal('rename-dataset-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <form onsubmit="submitRenameDataset(event)">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">New Name</label>
+                    <input type="text" id="rename-dataset-input" required 
+                           class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('rename-dataset-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Rename</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Class Actions Modal -->
+<div id="class-actions-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-sm p-0 overflow-hidden">
+        <div class="bg-gradient-to-r from-yellow-400 to-orange-500 p-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-folder-fill text-white text-xl"></i>
+                </div>
+                <div class="text-white">
+                    <p class="text-xs opacity-80">Class</p>
+                    <p id="class-action-name" class="font-bold text-lg"></p>
+                </div>
+            </div>
+        </div>
+        <div class="p-2">
+            <button onclick="handleClassAction('open')" class="w-full px-4 py-3 text-left hover:bg-gray-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-folder2-open text-green-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-gray-800">Open</p>
+                    <p class="text-xs text-gray-500">View images in this class</p>
+                </div>
+            </button>
+            <button onclick="handleClassAction('rename')" class="w-full px-4 py-3 text-left hover:bg-gray-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-pencil text-blue-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-gray-800">Rename</p>
+                    <p class="text-xs text-gray-500">Change class name</p>
+                </div>
+            </button>
+            <div class="border-t border-gray-100 my-2"></div>
+            <button onclick="handleClassAction('delete')" class="w-full px-4 py-3 text-left hover:bg-red-50 rounded-xl flex items-center gap-3 transition-all">
+                <div class="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
+                    <i class="bi bi-trash text-red-600 text-lg"></i>
+                </div>
+                <div>
+                    <p class="font-medium text-red-600">Delete Class</p>
+                    <p class="text-xs text-gray-500">Remove class and all images</p>
+                </div>
+            </button>
+        </div>
+        <div class="p-4 border-t border-gray-100">
+            <button onclick="closeModal('class-actions-modal')" class="w-full px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all">
+                Cancel
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Class Modal -->
+<div id="rename-class-modal" class="modal-backdrop hidden">
+    <div class="modal-content w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-xl font-bold text-gray-800">Rename Class</h3>
+            <button onclick="closeModal('rename-class-modal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        
+        <form onsubmit="submitRenameClass(event)">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">New Name</label>
+                <input type="text" id="rename-class-input" required 
+                       class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
+            </div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('rename-class-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Rename</button>
+            </div>
+        </form>
+    </div>
+</div>
+                <button type="button" onclick="closeModal('rename-dataset-modal')" class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2.5 gradient-green text-white rounded-xl font-medium">Rename</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // State
+    let datasets = [];
+    let currentDataset = null;
+    let currentClass = null;
+    let selectedImages = new Set();
+    let deleteCallback = null;
+    let selectedDatasetForAction = null;
+    let selectedClassForAction = null;
+    
+    // ==================== Initialization ====================
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        loadDatasets();
+        setupDropzones();
+        
+        {% if current_dataset %}
+        // If browsing a specific dataset
+        currentDataset = {{ current_dataset.to_dict()|tojson }};
+        {% if current_class %}
+        currentClass = {{ current_class.to_dict()|tojson }};
+        {% endif %}
+        renderExplorer();
+        {% endif %}
+    });
+    
+    function setupDropzones() {
+        // Setup drag & drop for all dropzones
+        document.querySelectorAll('.dropzone').forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                zone.classList.add('drag-over');
+            });
+            zone.addEventListener('dragleave', () => {
+                zone.classList.remove('drag-over');
+            });
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+            });
+        });
+    }
+    
+    // ==================== Dataset List ====================
+    
+    async function loadDatasets() {
+        try {
+            const response = await fetch('/admin/dataset/api/datasets');
+            datasets = await response.json();
+            renderDatasetList();
+            updateUploadTargetSelect();
+        } catch (error) {
+            console.error('Error loading datasets:', error);
+            showNotification('Failed to load datasets', 'error');
+        }
+    }
+    
+    function renderDatasetList() {
+        const container = document.getElementById('dataset-list');
+        
+        if (datasets.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-8 text-gray-400">
+                    <i class="bi bi-folder2 text-3xl"></i>
+                    <p class="text-sm mt-2">No datasets yet</p>
+                    <button onclick="showUploadModal()" class="text-sm text-green-600 hover:underline mt-2">Upload dataset</button>
+                </div>
+            `;
+            return;
+        }
+        
+        container.innerHTML = datasets.map(d => `
+            <div class="file-item p-3 rounded-xl cursor-pointer border border-transparent ${currentDataset?.id === d.id ? 'selected' : ''}"
+                 onclick="selectDataset(${d.id})"
+                 oncontextmenu="showDatasetContextMenu(event, ${d.id})">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg ${d.is_active ? 'bg-green-100' : 'bg-yellow-100'} flex items-center justify-center">
+                        <i class="bi bi-folder-fill text-lg ${d.is_active ? 'text-green-500' : 'text-yellow-500'}"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="font-medium text-gray-800 truncate flex items-center gap-2">
+                            ${d.name}
+                            ${d.is_active ? '<span class="text-xs px-1.5 py-0.5 bg-green-100 text-green-600 rounded">Active</span>' : ''}
+                        </p>
+                        <p class="text-xs text-gray-500">${d.total_classes} classes · ${d.total_images} images</p>
+                    </div>
+                    <button onclick="event.stopPropagation(); showDatasetMenu(${d.id})" class="p-1 hover:bg-gray-200 rounded">
+                        <i class="bi bi-three-dots-vertical text-gray-400"></i>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function updateUploadTargetSelect() {
+        const select = document.getElementById('upload-target-dataset');
+        select.innerHTML = '<option value="">-- Create New Dataset --</option>' + 
+            datasets.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    }
+    
+    // ==================== Dataset Operations ====================
+    
+    async function selectDataset(datasetId) {
+        try {
+            const response = await fetch(`/admin/dataset/api/datasets/${datasetId}`);
+            currentDataset = await response.json();
+            currentClass = null;
+            selectedImages.clear();
+            renderExplorer();
+            renderDatasetList();
+        } catch (error) {
+            console.error('Error loading dataset:', error);
+            showNotification('Failed to load dataset', 'error');
+        }
+    }
+    
+    async function selectClass(classId) {
+        try {
+            const cls = currentDataset.classes.find(c => c.id === classId);
+            if (cls) {
+                currentClass = cls;
+                selectedImages.clear();
+                renderExplorer();
+            }
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+    
+    function goBack() {
+        if (currentClass) {
+            currentClass = null;
+            selectedImages.clear();
+            renderExplorer();
+        } else if (currentDataset) {
+            currentDataset = null;
+            renderExplorer();
+        }
+    }
+    
+    // ==================== Explorer Rendering ====================
+    
+    function renderExplorer() {
+        renderBreadcrumb();
+        
+        const actionsEl = document.getElementById('explorer-actions');
+        const contentEl = document.getElementById('explorer-content');
+        
+        if (!currentDataset) {
+            actionsEl.style.display = 'none';
+            contentEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-16 text-gray-400">
+                    <i class="bi bi-folder2-open text-5xl mb-3"></i>
+                    <p class="text-lg font-medium">No dataset selected</p>
+                    <p class="text-sm">Select a dataset from the sidebar or upload a new one</p>
+                </div>
+            `;
+            return;
+        }
+        
+        actionsEl.style.display = 'flex';
+        
+        if (currentClass) {
+            // Show images in class
+            renderImages();
+        } else {
+            // Show classes in dataset
+            renderClasses();
+        }
+    }
+    
+    function renderBreadcrumb() {
+        const breadcrumb = document.getElementById('breadcrumb');
+        let html = '';
+        
+        if (!currentDataset) {
+            html = '<span class="text-gray-400">Select a dataset to browse</span>';
+        } else {
+            html = `<span class="breadcrumb-item cursor-pointer hover:text-green-600" onclick="currentClass = null; renderExplorer()">${currentDataset.name}</span>`;
+            
+            if (currentClass) {
+                html += `<span class="breadcrumb-item text-gray-800">${currentClass.name}</span>`;
+            }
+        }
+        
+        breadcrumb.innerHTML = html;
+    }
+    
+    function renderClasses() {
+        const contentEl = document.getElementById('explorer-content');
+        document.getElementById('btn-upload-images').style.display = 'none';
+        document.getElementById('btn-delete-selected').style.display = 'none';
+        
+        if (!currentDataset.classes || currentDataset.classes.length === 0) {
+            contentEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-16 text-gray-400">
+                    <i class="bi bi-folder-x text-5xl mb-3"></i>
+                    <p class="text-lg font-medium">No classes yet</p>
+                    <p class="text-sm">Create a class folder to organize images</p>
+                    <button onclick="showCreateClassModal()" class="mt-4 px-4 py-2 gradient-green text-white rounded-xl text-sm">
+                        <i class="bi bi-folder-plus mr-2"></i>Create Class
+                    </button>
+                </div>
+            `;
+            return;
+        }
+        
+        contentEl.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                ${currentDataset.classes.map(cls => `
+                    <div class="file-item p-4 rounded-xl border border-gray-100 cursor-pointer hover:border-green-200 relative group"
+                         onclick="selectClass(${cls.id})">
+                        <button onclick="event.stopPropagation(); showClassContextMenu(event, ${cls.id})" 
+                                class="absolute top-2 right-2 p-1.5 bg-white/80 hover:bg-gray-100 rounded-lg opacity-0 group-hover:opacity-100 transition-all shadow-sm">
+                            <i class="bi bi-three-dots-vertical text-gray-500"></i>
+                        </button>
+                        <div class="text-center">
+                            <i class="bi bi-folder-fill text-5xl folder-icon"></i>
+                            <p class="font-medium text-gray-800 mt-2 truncate">${cls.name}</p>
+                            <p class="text-xs text-gray-500">${cls.image_count} images</p>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+    
+    async function renderImages() {
+        const contentEl = document.getElementById('explorer-content');
+        document.getElementById('btn-upload-images').style.display = 'flex';
+        
+        contentEl.innerHTML = '<div class="text-center py-8"><i class="bi bi-hourglass-split text-2xl text-gray-400 animate-spin"></i><p class="text-sm text-gray-500 mt-2">Loading images...</p></div>';
+        
+        try {
+            const response = await fetch(`/admin/dataset/api/classes/${currentClass.id}/images`);
+            const data = await response.json();
+            
+            if (data.images.length === 0) {
+                contentEl.innerHTML = `
+                    <div class="flex flex-col items-center justify-center py-16 text-gray-400">
+                        <i class="bi bi-images text-5xl mb-3"></i>
+                        <p class="text-lg font-medium">No images yet</p>
+                        <p class="text-sm">Upload images to this class</p>
+                        <button onclick="uploadToClass()" class="mt-4 px-4 py-2 gradient-green text-white rounded-xl text-sm">
+                            <i class="bi bi-cloud-upload mr-2"></i>Upload Images
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+            
+            contentEl.innerHTML = `
+                <div class="mb-4 flex items-center justify-between">
+                    <button onclick="goBack()" class="text-sm text-gray-600 hover:text-green-600 flex items-center gap-1">
+                        <i class="bi bi-arrow-left"></i> Back to classes
+                    </button>
+                    <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                        <input type="checkbox" onchange="toggleSelectAll(this.checked)" class="rounded text-green-500">
+                        Select All
+                    </label>
+                </div>
+                <div class="image-grid">
+                    ${data.images.map(img => `
+                        <div class="image-card border-2 ${selectedImages.has(img.id) ? 'selected border-green-500' : 'border-transparent'}"
+                             onclick="toggleImageSelect(${img.id})"
+                             ondblclick="previewImage(${img.id}, '${img.filename}')">
+                            <input type="checkbox" class="checkbox w-4 h-4 rounded text-green-500" 
+                                   ${selectedImages.has(img.id) ? 'checked' : ''} 
+                                   onclick="event.stopPropagation(); toggleImageSelect(${img.id})">
+                            <img src="/admin/dataset/image/${img.id}/thumbnail" alt="${img.filename}" loading="lazy">
+                            <div class="filename">${img.filename}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            
+            updateDeleteButton();
+            
+        } catch (error) {
+            console.error('Error loading images:', error);
+            contentEl.innerHTML = '<div class="text-center py-8 text-red-500">Failed to load images</div>';
+        }
+    }
+    
+    // ==================== Image Selection ====================
+    
+    function toggleImageSelect(imageId) {
+        if (selectedImages.has(imageId)) {
+            selectedImages.delete(imageId);
+        } else {
+            selectedImages.add(imageId);
+        }
+        renderImages();
+    }
+    
+    function toggleSelectAll(checked) {
+        // Get all image IDs from current view
+        document.querySelectorAll('.image-card').forEach(card => {
+            const checkbox = card.querySelector('input[type="checkbox"]');
+            if (checkbox) {
+                const imageId = parseInt(card.getAttribute('onclick').match(/\d+/)[0]);
+                if (checked) {
+                    selectedImages.add(imageId);
+                } else {
+                    selectedImages.delete(imageId);
+                }
+            }
+        });
+        renderImages();
+    }
+    
+    function updateDeleteButton() {
+        const btn = document.getElementById('btn-delete-selected');
+        const countSpan = document.getElementById('selected-count');
+        
+        if (selectedImages.size > 0) {
+            btn.style.display = 'flex';
+            countSpan.textContent = selectedImages.size;
+        } else {
+            btn.style.display = 'none';
+        }
+    }
+    
+    // ==================== Modals ====================
+    
+    function showUploadModal() {
+        document.getElementById('upload-modal').classList.remove('hidden');
+    }
+    
+    function showCreateDatasetModal() {
+        document.getElementById('create-dataset-modal').classList.remove('hidden');
+    }
+    
+    function showCreateClassModal() {
+        if (!currentDataset) {
+            showNotification('Please select a dataset first', 'warning');
+            return;
+        }
+        document.getElementById('create-class-modal').classList.remove('hidden');
+    }
+    
+    function showScanModal() {
+        document.getElementById('scan-modal').classList.remove('hidden');
+    }
+    
+    function closeModal(modalId) {
+        document.getElementById(modalId).classList.add('hidden');
+    }
+    
+    function previewImage(imageId, filename) {
+        document.getElementById('preview-filename').textContent = filename;
+        document.getElementById('preview-image').src = `/admin/dataset/image/${imageId}`;
+        document.getElementById('preview-info').textContent = `Class: ${currentClass.name}`;
+        document.getElementById('preview-modal').classList.remove('hidden');
+    }
+    
+    // ==================== Create Operations ====================
+    
+    async function createDataset(event) {
+        event.preventDefault();
+        
+        const name = document.getElementById('new-dataset-name').value.trim();
+        const description = document.getElementById('new-dataset-desc').value.trim();
+        
+        try {
+            const response = await fetch('/admin/dataset/api/datasets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, description })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification('Dataset created successfully', 'success');
+                closeModal('create-dataset-modal');
+                loadDatasets();
+                currentDataset = data.dataset;
+                renderExplorer();
+            } else {
+                showNotification(data.error || 'Failed to create dataset', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Failed to create dataset', 'error');
+        }
+    }
+    
+    async function createClass(event) {
+        event.preventDefault();
+        
+        const name = document.getElementById('new-class-name').value.trim();
+        const description = document.getElementById('new-class-desc').value.trim();
+        
+        try {
+            const response = await fetch(`/admin/dataset/api/datasets/${currentDataset.id}/classes`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, description })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification('Class created successfully', 'success');
+                closeModal('create-class-modal');
+                // Refresh dataset
+                selectDataset(currentDataset.id);
+            } else {
+                showNotification(data.error || 'Failed to create class', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Failed to create class', 'error');
+        }
+    }
+    
+    // ==================== Upload Operations ====================
+    
+    async function handleZipUpload(input) {
+        const file = input.files[0];
+        if (!file) return;
+        
+        const formData = new FormData();
+        formData.append('zip_file', file);
+        
+        const datasetName = document.getElementById('upload-dataset-name').value.trim();
+        const targetDatasetId = document.getElementById('upload-target-dataset').value;
+        
+        if (targetDatasetId) {
+            formData.append('dataset_id', targetDatasetId);
+        } else if (datasetName) {
+            formData.append('dataset_name', datasetName);
+        } else {
+            // Use zip filename as dataset name
+            formData.append('dataset_name', file.name.replace('.zip', ''));
+        }
+        
+        await uploadDataset(formData);
+    }
+    
+    async function handleFolderUpload(input) {
+        const files = input.files;
+        if (!files.length) return;
+        
+        const formData = new FormData();
+        for (let file of files) {
+            formData.append('files[]', file, file.webkitRelativePath || file.name);
+        }
+        
+        const datasetName = document.getElementById('upload-dataset-name').value.trim();
+        const targetDatasetId = document.getElementById('upload-target-dataset').value;
+        
+        if (targetDatasetId) {
+            formData.append('dataset_id', targetDatasetId);
+        } else if (datasetName) {
+            formData.append('dataset_name', datasetName);
+        } else {
+            // Extract folder name from first file path
+            const firstPath = files[0].webkitRelativePath;
+            const folderName = firstPath.split('/')[0];
+            formData.append('dataset_name', folderName);
+        }
+        
+        await uploadDataset(formData);
+    }
+    
+    async function uploadDataset(formData) {
+        const progressEl = document.getElementById('upload-progress');
+        const barEl = document.getElementById('upload-bar');
+        const percentEl = document.getElementById('upload-percent');
+        const statusEl = document.getElementById('upload-status');
+        
+        progressEl.classList.remove('hidden');
+        barEl.style.width = '0%';
+        percentEl.textContent = '0%';
+        statusEl.textContent = 'Uploading...';
+        
+        try {
+            const xhr = new XMLHttpRequest();
+            
+            xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    barEl.style.width = percent + '%';
+                    percentEl.textContent = percent + '%';
+                }
+            };
+            
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText);
+                    if (data.success) {
+                        barEl.style.width = '100%';
+                        percentEl.textContent = '100%';
+                        statusEl.textContent = `Uploaded ${data.uploaded_images} images to ${data.created_classes.length} classes`;
+                        showNotification('Dataset uploaded successfully!', 'success');
+                        
+                        setTimeout(() => {
+                            closeModal('upload-modal');
+                            progressEl.classList.add('hidden');
+                            loadDatasets();
+                            if (data.dataset) {
+                                currentDataset = data.dataset;
+                                renderExplorer();
+                            }
+                        }, 1500);
+                    } else {
+                        statusEl.textContent = data.error || 'Upload failed';
+                        showNotification(data.error || 'Upload failed', 'error');
+                    }
+                } else {
+                    statusEl.textContent = 'Upload failed';
+                    showNotification('Upload failed', 'error');
+                }
+            };
+            
+            xhr.onerror = function() {
+                statusEl.textContent = 'Upload failed';
+                showNotification('Upload failed', 'error');
+            };
+            
+            xhr.open('POST', '/admin/dataset/api/upload-folder');
+            xhr.send(formData);
+            
+        } catch (error) {
+            console.error('Error:', error);
+            statusEl.textContent = 'Upload failed';
+            showNotification('Upload failed', 'error');
+        }
+    }
+    
+    function uploadToClass() {
+        if (!currentClass) {
+            showNotification('Please select a class first', 'warning');
+            return;
+        }
+        document.getElementById('image-upload-modal').classList.remove('hidden');
+    }
+    
+    async function handleImageUpload(input) {
+        const files = input.files;
+        if (!files.length) return;
+        
+        const formData = new FormData();
+        formData.append('class_id', currentClass.id);
+        for (let file of files) {
+            formData.append('files[]', file);
+        }
+        
+        const progressEl = document.getElementById('image-upload-progress');
+        const barEl = document.getElementById('image-upload-bar');
+        const percentEl = document.getElementById('image-upload-percent');
+        
+        progressEl.classList.remove('hidden');
+        
+        try {
+            const xhr = new XMLHttpRequest();
+            
+            xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    barEl.style.width = percent + '%';
+                    percentEl.textContent = percent + '%';
+                }
+            };
+            
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText);
+                    showNotification(`Uploaded ${data.uploaded} images`, 'success');
+                    closeModal('image-upload-modal');
+                    progressEl.classList.add('hidden');
+                    // Refresh
+                    selectDataset(currentDataset.id);
+                } else {
+                    showNotification('Upload failed', 'error');
+                }
+            };
+            
+            xhr.open('POST', '/admin/dataset/api/upload');
+            xhr.send(formData);
+            
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Upload failed', 'error');
+        }
+    }
+    
+    // ==================== Delete Operations ====================
+    
+    function deleteSelected() {
+        if (selectedImages.size === 0) return;
+        
+        document.getElementById('delete-message').textContent = 
+            `Are you sure you want to delete ${selectedImages.size} selected image(s)?`;
+        deleteCallback = async () => {
+            try {
+                const response = await fetch('/admin/dataset/api/images/bulk-delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_ids: Array.from(selectedImages) })
+                });
+                
+                const data = await response.json();
+                showNotification(`Deleted ${data.deleted} images`, 'success');
+                selectedImages.clear();
+                selectDataset(currentDataset.id);
+            } catch (error) {
+                console.error('Error:', error);
+                showNotification('Failed to delete images', 'error');
+            }
+        };
+        document.getElementById('confirm-delete-modal').classList.remove('hidden');
+    }
+    
+    function confirmDelete() {
+        if (deleteCallback) {
+            deleteCallback();
+            deleteCallback = null;
+        }
+        closeModal('confirm-delete-modal');
+    }
+    
+    // ==================== Sync & Scan ====================
+    
+    async function syncDataset() {
+        if (!currentDataset) return;
+        
+        try {
+            showNotification('Syncing dataset...', 'info');
+            
+            const response = await fetch(`/admin/dataset/api/datasets/${currentDataset.id}/sync`, {
+                method: 'POST'
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification(
+                    `Sync complete: Added ${data.added_images} images, removed ${data.removed_images} images`,
+                    'success'
+                );
+                selectDataset(currentDataset.id);
+            } else {
+                showNotification(data.error || 'Sync failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Sync failed', 'error');
+        }
+    }
+    
+    async function scanExisting(event) {
+        event.preventDefault();
+        
+        const path = document.getElementById('scan-path').value.trim();
+        
+        try {
+            showNotification('Scanning folder...', 'info');
+            
+            const response = await fetch('/admin/dataset/api/scan-existing', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification(
+                    `Imported: ${data.classes_created.length} classes, ${data.total_images} images`,
+                    'success'
+                );
+                closeModal('scan-modal');
+                loadDatasets();
+                currentDataset = data.dataset;
+                renderExplorer();
+            } else {
+                showNotification(data.error || 'Scan failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Scan failed', 'error');
+        }
+    }
+    
+    // ==================== Dataset Menu ====================
+    
+    function showDatasetContextMenu(event, datasetId) {
+        event.preventDefault();
+        event.stopPropagation();
+        showDatasetMenu(datasetId);
+    }
+    
+    function showDatasetMenu(datasetId) {
+        const dataset = datasets.find(d => d.id === datasetId);
+        if (!dataset) return;
+        
+        selectedDatasetForAction = dataset;
+        document.getElementById('dataset-action-name').textContent = dataset.name;
+        document.getElementById('dataset-actions-modal').classList.remove('hidden');
+    }
+    
+    function handleDatasetAction(action) {
+        if (!selectedDatasetForAction) return;
+        const datasetId = selectedDatasetForAction.id;
+        
+        closeModal('dataset-actions-modal');
+        
+        switch (action) {
+            case 'active':
+                setDatasetActive(datasetId);
+                break;
+            case 'rename':
+                document.getElementById('rename-dataset-input').value = selectedDatasetForAction.name;
+                document.getElementById('rename-dataset-modal').classList.remove('hidden');
+                break;
+            case 'sync':
+                syncDatasetById(datasetId);
+                break;
+            case 'delete':
+                document.getElementById('delete-message').textContent = 
+                    `Are you sure you want to delete dataset "${selectedDatasetForAction.name}" and all its contents?`;
+                deleteCallback = () => deleteDataset(datasetId);
+                document.getElementById('confirm-delete-modal').classList.remove('hidden');
+                break;
+        }
+    }
+    
+    async function submitRenameDataset(event) {
+        event.preventDefault();
+        if (!selectedDatasetForAction) return;
+        
+        const newName = document.getElementById('rename-dataset-input').value.trim();
+        if (newName && newName !== selectedDatasetForAction.name) {
+            await renameDataset(selectedDatasetForAction.id, newName);
+        }
+        closeModal('rename-dataset-modal');
+    }
+    
+    async function syncDatasetById(datasetId) {
+        try {
+            showNotification('Syncing dataset...', 'info');
+            
+            const response = await fetch(`/admin/dataset/api/datasets/${datasetId}/sync`, {
+                method: 'POST'
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification(
+                    `Sync complete: Added ${data.added_images} images, removed ${data.removed_images} images`,
+                    'success'
+                );
+                loadDatasets();
+                if (currentDataset?.id === datasetId) {
+                    selectDataset(datasetId);
+                }
+            } else {
+                showNotification(data.error || 'Sync failed', 'error');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            showNotification('Sync failed', 'error');
+        }
+    }
+    
+    async function setDatasetActive(datasetId) {
+        try {
+            const response = await fetch(`/admin/dataset/api/datasets/${datasetId}/set-active`, {
+                method: 'POST'
+            });
+            const data = await response.json();
+            if (data.success) {
+                showNotification(data.message, 'success');
+                loadDatasets();
+            }
+        } catch (error) {
+            showNotification('Failed to set active', 'error');
+        }
+    }
+    
+    async function renameDataset(datasetId, newName) {
+        try {
+            const response = await fetch(`/admin/dataset/api/datasets/${datasetId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName })
+            });
+            const data = await response.json();
+            if (data.success) {
+                showNotification('Dataset renamed', 'success');
+                loadDatasets();
+                if (currentDataset?.id === datasetId) {
+                    currentDataset = data.dataset;
+                    renderExplorer();
+                }
+            } else {
+                showNotification(data.error || 'Failed to rename', 'error');
+            }
+        } catch (error) {
+            showNotification('Failed to rename', 'error');
+        }
+    }
+    
+    async function deleteDataset(datasetId) {
+        try {
+            const response = await fetch(`/admin/dataset/api/datasets/${datasetId}`, {
+                method: 'DELETE'
+            });
+            const data = await response.json();
+            if (data.success) {
+                showNotification('Dataset deleted', 'success');
+                if (currentDataset?.id === datasetId) {
+                    currentDataset = null;
+                    currentClass = null;
+                    renderExplorer();
+                }
+                loadDatasets();
+            }
+        } catch (error) {
+            showNotification('Failed to delete', 'error');
+        }
+    }
+    
+    // ==================== Class Menu ====================
+    
+    function showClassContextMenu(event, classId) {
+        event.preventDefault();
+        event.stopPropagation();
+        
+        const cls = currentDataset?.classes?.find(c => c.id === classId);
+        if (!cls) return;
+        
+        selectedClassForAction = cls;
+        document.getElementById('class-action-name').textContent = cls.name;
+        document.getElementById('class-actions-modal').classList.remove('hidden');
+    }
+    
+    function handleClassAction(action) {
+        if (!selectedClassForAction) return;
+        const classId = selectedClassForAction.id;
+        
+        closeModal('class-actions-modal');
+        
+        switch (action) {
+            case 'open':
+                selectClass(classId);
+                break;
+            case 'rename':
+                document.getElementById('rename-class-input').value = selectedClassForAction.name;
+                document.getElementById('rename-class-modal').classList.remove('hidden');
+                break;
+            case 'delete':
+                document.getElementById('delete-message').textContent = 
+                    `Are you sure you want to delete class "${selectedClassForAction.name}" and all its images?`;
+                deleteCallback = () => deleteClass(classId);
+                document.getElementById('confirm-delete-modal').classList.remove('hidden');
+                break;
+        }
+    }
+    
+    async function submitRenameClass(event) {
+        event.preventDefault();
+        if (!selectedClassForAction) return;
+        
+        const newName = document.getElementById('rename-class-input').value.trim();
+        if (newName && newName !== selectedClassForAction.name) {
+            try {
+                const response = await fetch(`/admin/dataset/api/classes/${selectedClassForAction.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: newName })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showNotification('Class renamed', 'success');
+                    selectDataset(currentDataset.id);
+                } else {
+                    showNotification(data.error || 'Failed to rename', 'error');
+                }
+            } catch (error) {
+                showNotification('Failed to rename', 'error');
+            }
+        }
+        closeModal('rename-class-modal');
+    }
+    
+    async function deleteClass(classId) {
+        try {
+            const response = await fetch(`/admin/dataset/api/classes/${classId}`, {
+                method: 'DELETE'
+            });
+            const data = await response.json();
+            if (data.success) {
+                showNotification('Class deleted', 'success');
+                selectDataset(currentDataset.id);
+            } else {
+                showNotification(data.error || 'Failed to delete', 'error');
+            }
+        } catch (error) {
+            showNotification('Failed to delete', 'error');
+        }
+    }
+    
+    // ==================== Notifications ====================
+    
+    function showNotification(message, type = 'info') {
+        // Create notification element
+        const notification = document.createElement('div');
+        notification.className = `fixed top-4 right-4 z-[200] px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 animate-slide-in ${
+            type === 'success' ? 'bg-green-500 text-white' :
+            type === 'error' ? 'bg-red-500 text-white' :
+            type === 'warning' ? 'bg-yellow-500 text-white' :
+            'bg-blue-500 text-white'
+        }`;
+        
+        const icon = type === 'success' ? 'check-circle' :
+                     type === 'error' ? 'x-circle' :
+                     type === 'warning' ? 'exclamation-circle' : 'info-circle';
+        
+        notification.innerHTML = `<i class="bi bi-${icon}"></i><span>${message}</span>`;
+        document.body.appendChild(notification);
+        
+        // Remove after 3 seconds
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            notification.style.transform = 'translateX(100%)';
+            setTimeout(() => notification.remove(), 300);
+        }, 3000);
+    }
+</script>
+
+<style>
+    @keyframes slide-in {
+        from {
+            opacity: 0;
+            transform: translateX(100%);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+    .animate-slide-in {
+        animation: slide-in 0.3s ease-out;
+    }
+</style>
+{% endblock %}

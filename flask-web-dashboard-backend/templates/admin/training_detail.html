@@ -1,0 +1,539 @@
+{% extends "base.html" %}
+
+{% block title %}Training {{ training.model_name }} - DaunPadi Admin{% endblock %}
+{% block page_title %}Detail Training{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    .cm-cell {
+        min-width: 60px;
+        transition: all 0.2s;
+    }
+    .cm-cell:hover {
+        transform: scale(1.05);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <a href="{{ url_for('admin.training') }}" 
+       class="inline-flex items-center gap-2 text-gray-600 hover:text-primary-600 transition-colors">
+        <i class="bi bi-arrow-left"></i>
+        <span>Kembali ke Training</span>
+    </a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Left: Config & Actions -->
+    <div class="space-y-6">
+        <!-- Model Info Card -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="h-20 gradient-green relative flex items-center justify-center">
+                <div class="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
+                    <i class="bi bi-cpu text-white text-2xl"></i>
+                </div>
+            </div>
+            
+            <div class="p-6 text-center -mt-2">
+                <h3 class="text-lg font-bold text-gray-800">{{ training.model_name }}</h3>
+                <span class="inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium
+                      {{ 'bg-green-100 text-green-700' if training.status == 'completed' else 
+                         'bg-yellow-100 text-yellow-700' if training.status == 'running' else 
+                         'bg-red-100 text-red-700' }}">
+                    {{ training.status.upper() }}
+                </span>
+            </div>
+            
+            <!-- Config -->
+            <div class="px-6 pb-6">
+                <h4 class="text-sm font-semibold text-gray-800 mb-3">Konfigurasi Training</h4>
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Epochs</span>
+                        <span class="font-medium text-gray-800">{{ training.epochs }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Batch Size</span>
+                        <span class="font-medium text-gray-800">{{ training.batch_size }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Learning Rate</span>
+                        <span class="font-medium text-gray-800">{{ training.learning_rate }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Image Size</span>
+                        <span class="font-medium text-gray-800">{{ training.image_size or 224 }}x{{ training.image_size or 224 }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Dense Units</span>
+                        <span class="font-medium text-gray-800">{{ training.dense_units }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-gray-100">
+                        <span class="text-gray-500">Dropout</span>
+                        <span class="font-medium text-gray-800">{{ training.dropout_rate }}</span>
+                    </div>
+                    <div class="flex justify-between py-2">
+                        <span class="text-gray-500">Trainable Base</span>
+                        <span class="font-medium {{ 'text-green-600' if training.trainable_base else 'text-gray-400' }}">
+                            {{ 'Ya' if training.trainable_base else 'Tidak' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Augmentation -->
+            {% if training.use_augmentation %}
+            <div class="px-6 pb-6 border-t border-gray-100 pt-4">
+                <h4 class="text-sm font-semibold text-gray-800 mb-3">Augmentation</h4>
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between py-1">
+                        <span class="text-gray-500">Rotation</span>
+                        <span class="font-medium text-gray-800">{{ training.rotation_range or 20 }}°</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span class="text-gray-500">Zoom</span>
+                        <span class="font-medium text-gray-800">{{ training.zoom_range or 0.2 }}</span>
+                    </div>
+                    <div class="flex justify-between py-1">
+                        <span class="text-gray-500">H-Flip</span>
+                        <span class="font-medium {{ 'text-green-600' if training.horizontal_flip else 'text-gray-400' }}">
+                            {{ 'Ya' if training.horizontal_flip else 'Tidak' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            
+            <!-- Results -->
+            {% if training.status == 'completed' %}
+            <div class="px-6 pb-6 border-t border-gray-100 pt-6">
+                <h4 class="text-sm font-semibold text-gray-800 mb-3">Hasil Test</h4>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="p-3 bg-green-50 rounded-xl text-center">
+                        <p class="text-2xl font-bold text-green-600">{{ "%.2f"|format((training.test_accuracy or 0) * 100) }}%</p>
+                        <p class="text-xs text-green-700">Accuracy</p>
+                    </div>
+                    <div class="p-3 bg-orange-50 rounded-xl text-center">
+                        <p class="text-2xl font-bold text-orange-600">{{ "%.4f"|format(training.test_loss or 0) }}</p>
+                        <p class="text-xs text-orange-700">Loss</p>
+                    </div>
+                </div>
+                {% if training.duration_seconds %}
+                <p class="text-xs text-gray-500 text-center mt-3">
+                    Durasi: {{ "%.0f"|format(training.duration_seconds // 60) }}m {{ "%.0f"|format(training.duration_seconds % 60) }}s
+                </p>
+                {% endif %}
+            </div>
+            
+            <!-- Actions -->
+            <div class="p-6 border-t border-gray-100 space-y-2">
+                <form method="POST" action="{{ url_for('admin.set_active_model', session_id=training.id) }}">
+                    <button type="submit" 
+                            class="w-full py-2.5 gradient-green text-white font-medium rounded-xl shadow-lg shadow-green-500/20 hover:shadow-xl transition-all flex items-center justify-center gap-2">
+                        <i class="bi bi-check-circle"></i>
+                        Set Sebagai Model Aktif
+                    </button>
+                </form>
+                
+                {% if training.keras_path %}
+                <a href="{{ url_for('admin.download_model', session_id=training.id, file_type='keras') }}"
+                   class="flex items-center justify-center gap-2 w-full py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-all">
+                    <i class="bi bi-download"></i>
+                    Download .keras
+                </a>
+                {% endif %}
+                {% if training.h5_path %}
+                <a href="{{ url_for('admin.download_model', session_id=training.id, file_type='h5') }}"
+                   class="flex items-center justify-center gap-2 w-full py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-all">
+                    <i class="bi bi-download"></i>
+                    Download .h5
+                </a>
+                {% endif %}
+                {% if training.tflite_path %}
+                <a href="{{ url_for('admin.download_model', session_id=training.id, file_type='tflite') }}"
+                   class="flex items-center justify-center gap-2 w-full py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-all">
+                    <i class="bi bi-download"></i>
+                    Download .tflite
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        
+        <!-- Timestamps -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h4 class="text-sm font-semibold text-gray-800 mb-3">Waktu</h4>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-gray-500">Dibuat</span>
+                    <span class="text-gray-800">{{ training.created_at|jakarta_time }}</span>
+                </div>
+                {% if training.completed_at %}
+                <div class="flex justify-between">
+                    <span class="text-gray-500">Selesai</span>
+                    <span class="text-gray-800">{{ training.completed_at|jakarta_time }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Right: Charts & Data -->
+    <div class="lg:col-span-2 space-y-6">
+        {% set history = training.get_history() %}
+        {% if history %}
+        <!-- Training Curves - Accuracy -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-graph-up-arrow mr-2 text-primary-600"></i>
+                Kurva Akurasi
+            </h3>
+            <div class="h-64">
+                <canvas id="accuracyChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Training Curves - Loss -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-graph-down-arrow mr-2 text-orange-600"></i>
+                Kurva Loss
+            </h3>
+            <div class="h-64">
+                <canvas id="lossChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- History Table -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-6 border-b border-gray-100">
+                <h3 class="text-lg font-semibold text-gray-800">
+                    <i class="bi bi-table mr-2 text-primary-600"></i>
+                    Riwayat per Epoch
+                </h3>
+            </div>
+            <div class="overflow-x-auto max-h-72">
+                <table class="w-full">
+                    <thead class="bg-gray-50 sticky top-0">
+                        <tr class="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                            <th class="px-6 py-3">Epoch</th>
+                            <th class="px-6 py-3">Train Acc</th>
+                            <th class="px-6 py-3">Val Acc</th>
+                            <th class="px-6 py-3">Train Loss</th>
+                            <th class="px-6 py-3">Val Loss</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for i in range(history['loss']|length) %}
+                        <tr class="hover:bg-gray-50 text-sm">
+                            <td class="px-6 py-3 font-medium text-gray-800">{{ i + 1 }}</td>
+                            <td class="px-6 py-3 text-green-600">{{ "%.2f"|format(history['accuracy'][i] * 100) }}%</td>
+                            <td class="px-6 py-3 text-emerald-600">{{ "%.2f"|format(history['val_accuracy'][i] * 100) }}%</td>
+                            <td class="px-6 py-3 text-orange-600">{{ "%.4f"|format(history['loss'][i]) }}</td>
+                            <td class="px-6 py-3 text-red-600">{{ "%.4f"|format(history['val_loss'][i]) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% set cm = training.get_confusion_matrix() %}
+        {% set class_names = training.get_class_names() %}
+        {% if cm and class_names %}
+        <!-- Confusion Matrix -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-grid-3x3-gap mr-2 text-primary-600"></i>
+                Confusion Matrix
+            </h3>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-center">
+                    <thead>
+                        <tr>
+                            <th class="p-3 text-sm font-semibold text-gray-500">Actual \ Predicted</th>
+                            {% for name in class_names %}
+                            <th class="p-3 text-sm font-semibold text-gray-800 capitalize">{{ name }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for i in range(cm|length) %}
+                        <tr>
+                            <th class="p-3 text-sm font-semibold text-gray-800 capitalize">{{ class_names[i] }}</th>
+                            {% for j in range(cm[i]|length) %}
+                            <td class="p-2">
+                                {% set val = cm[i][j] %}
+                                <span class="cm-cell inline-block px-3 py-2 rounded-lg text-sm font-medium
+                                      {% if i == j %}
+                                      bg-green-500 text-white
+                                      {% else %}
+                                      {{ 'bg-red-100 text-red-700' if val > 0 else 'bg-gray-50 text-gray-400' }}
+                                      {% endif %}">
+                                    {{ val }}
+                                </span>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs text-gray-500 text-center mt-4">Diagonal hijau = prediksi benar, merah = salah prediksi</p>
+        </div>
+        
+        <!-- Metrics per Class (TP, FN, FP, TN) -->
+        {% set metrics = training.get_metrics_per_class() %}
+        {% if metrics %}
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-bar-chart mr-2 text-primary-600"></i>
+                Metrik Detail per Kelas (TP / FN / FP / TN)
+            </h3>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr class="text-left text-xs font-semibold text-gray-500 uppercase">
+                            <th class="px-4 py-3">Kelas</th>
+                            <th class="px-4 py-3 text-center">TP</th>
+                            <th class="px-4 py-3 text-center">FN</th>
+                            <th class="px-4 py-3 text-center">FP</th>
+                            <th class="px-4 py-3 text-center">TN</th>
+                            <th class="px-4 py-3 text-center">Precision</th>
+                            <th class="px-4 py-3 text-center">Recall</th>
+                            <th class="px-4 py-3 text-center">F1-Score</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for cls_name, m in metrics.items() %}
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-4 py-3 font-medium text-gray-800 capitalize">{{ cls_name }}</td>
+                            <td class="px-4 py-3 text-center">
+                                <span class="px-2 py-1 bg-green-100 text-green-700 rounded font-medium">{{ m.tp }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                <span class="px-2 py-1 bg-yellow-100 text-yellow-700 rounded font-medium">{{ m.fn }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                <span class="px-2 py-1 bg-red-100 text-red-700 rounded font-medium">{{ m.fp }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                <span class="px-2 py-1 bg-teal-100 text-teal-700 rounded font-medium">{{ m.tn }}</span>
+                            </td>
+                            <td class="px-4 py-3 text-center font-medium text-gray-700">
+                                {{ "%.2f"|format(m.precision * 100) }}%
+                            </td>
+                            <td class="px-4 py-3 text-center font-medium text-gray-700">
+                                {{ "%.2f"|format(m.recall * 100) }}%
+                            </td>
+                            <td class="px-4 py-3 text-center font-bold text-primary-600">
+                                {{ "%.2f"|format(m.f1 * 100) }}%
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="mt-4 p-4 bg-gray-50 rounded-xl text-sm text-gray-600">
+                <p><strong>TP (True Positive):</strong> Prediksi benar untuk kelas tersebut</p>
+                <p><strong>FN (False Negative):</strong> Seharusnya kelas tersebut tapi diprediksi lain</p>
+                <p><strong>FP (False Positive):</strong> Diprediksi kelas tersebut tapi sebenarnya bukan</p>
+                <p><strong>TN (True Negative):</strong> Benar diprediksi bukan kelas tersebut</p>
+            </div>
+        </div>
+        {% endif %}
+        
+        <!-- Classification Report -->
+        {% set report = training.get_classification_report() %}
+        {% if report %}
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-file-earmark-text mr-2 text-primary-600"></i>
+                Classification Report
+            </h3>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr class="text-left text-xs font-semibold text-gray-500 uppercase">
+                            <th class="px-4 py-3">Kelas</th>
+                            <th class="px-4 py-3 text-center">Precision</th>
+                            <th class="px-4 py-3 text-center">Recall</th>
+                            <th class="px-4 py-3 text-center">F1-Score</th>
+                            <th class="px-4 py-3 text-center">Support</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for cls_name, data in report.items() %}
+                        {% if cls_name not in ['accuracy', 'macro avg', 'weighted avg'] %}
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-4 py-3 font-medium text-gray-800 capitalize">{{ cls_name }}</td>
+                            <td class="px-4 py-3 text-center">{{ "%.2f"|format(data['precision'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center">{{ "%.2f"|format(data['recall'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center font-bold text-primary-600">{{ "%.2f"|format(data['f1-score'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center text-gray-600">{{ data['support'] }}</td>
+                        </tr>
+                        {% endif %}
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="bg-primary-50">
+                        {% if report['macro avg'] %}
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-primary-700">Macro Avg</td>
+                            <td class="px-4 py-3 text-center font-medium text-primary-700">{{ "%.2f"|format(report['macro avg']['precision'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center font-medium text-primary-700">{{ "%.2f"|format(report['macro avg']['recall'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center font-bold text-primary-700">{{ "%.2f"|format(report['macro avg']['f1-score'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center text-primary-600">{{ report['macro avg']['support'] }}</td>
+                        </tr>
+                        {% endif %}
+                        {% if report['weighted avg'] %}
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-primary-700">Weighted Avg</td>
+                            <td class="px-4 py-3 text-center font-medium text-primary-700">{{ "%.2f"|format(report['weighted avg']['precision'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center font-medium text-primary-700">{{ "%.2f"|format(report['weighted avg']['recall'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center font-bold text-primary-700">{{ "%.2f"|format(report['weighted avg']['f1-score'] * 100) }}%</td>
+                            <td class="px-4 py-3 text-center text-primary-600">{{ report['weighted avg']['support'] }}</td>
+                        </tr>
+                        {% endif %}
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+        
+        <!-- Class Names -->
+        {% if class_names %}
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="bi bi-tags mr-2 text-primary-600"></i>
+                Kelas yang Dikenali
+            </h3>
+            <div class="flex flex-wrap gap-2">
+                {% for name in class_names %}
+                <span class="px-4 py-2 bg-green-50 text-green-700 rounded-xl text-sm font-medium">
+                    {{ loop.index0 }}: {{ name }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% set history = training.get_history() %}
+{% if history %}
+<script>
+    const history = {{ history | tojson }};
+    const epochs = Array.from({length: history.loss.length}, (_, i) => i + 1);
+    
+    // Accuracy Chart
+    new Chart(document.getElementById('accuracyChart'), {
+        type: 'line',
+        data: {
+            labels: epochs,
+            datasets: [
+                {
+                    label: 'Train Accuracy',
+                    data: history.accuracy.map(x => x * 100),
+                    borderColor: '#22c55e',
+                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 3
+                },
+                {
+                    label: 'Val Accuracy',
+                    data: history.val_accuracy.map(x => x * 100),
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { usePointStyle: true }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: false,
+                    min: Math.max(0, Math.min(...history.accuracy.concat(history.val_accuracy)) * 100 - 10),
+                    max: 100,
+                    title: { display: true, text: 'Accuracy (%)' },
+                    grid: { color: '#f1f5f9' }
+                },
+                x: {
+                    title: { display: true, text: 'Epoch' },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+    
+    // Loss Chart
+    new Chart(document.getElementById('lossChart'), {
+        type: 'line',
+        data: {
+            labels: epochs,
+            datasets: [
+                {
+                    label: 'Train Loss',
+                    data: history.loss,
+                    borderColor: '#f97316',
+                    backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 3
+                },
+                {
+                    label: 'Val Loss',
+                    data: history.val_loss,
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { usePointStyle: true }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: { display: true, text: 'Loss' },
+                    grid: { color: '#f1f5f9' }
+                },
+                x: {
+                    title: { display: true, text: 'Epoch' },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+</script>
+{% endif %}
+{% endblock %}

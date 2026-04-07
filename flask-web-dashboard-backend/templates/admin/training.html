@@ -1,0 +1,1208 @@
+{% extends "base.html" %}
+
+{% block title %}Training Model - DaunPadi Admin{% endblock %}
+{% block page_title %}Training Model{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    :root {
+        accent-color: #22c55e;
+    }
+    .tab-btn.active {
+        background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+        color: white;
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    /* Custom green sliders */
+    .param-slider {
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 8px;
+        border-radius: 4px;
+        outline: none;
+        background: #e5e7eb;
+        accent-color: #22c55e;
+    }
+    .param-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #22c55e;
+        cursor: pointer;
+        border: 2px solid white;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .param-slider::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #22c55e;
+        cursor: pointer;
+        border: 2px solid white;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .param-slider::-moz-range-progress {
+        background: #22c55e;
+        height: 8px;
+        border-radius: 4px;
+    }
+    .param-slider::-moz-range-track {
+        background: #e5e7eb;
+        height: 8px;
+        border-radius: 4px;
+    }
+    .loading-spinner {
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #16a34a;
+        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+    <!-- Tab Navigation -->
+    <div class="flex gap-2 mb-6 bg-white rounded-2xl p-2 shadow-sm border border-gray-100">
+        <button type="button" class="tab-btn active flex-1 px-6 py-3 rounded-xl font-medium transition-all"
+                data-tab="dataset">
+            <i class="bi bi-folder2-open mr-2"></i>Dataset
+        </button>
+        <button type="button" class="tab-btn flex-1 px-6 py-3 rounded-xl font-medium text-gray-600 hover:bg-gray-50 transition-all"
+                data-tab="training">
+            <i class="bi bi-gear mr-2"></i>Training
+        </button>
+        <button type="button" class="tab-btn flex-1 px-6 py-3 rounded-xl font-medium text-gray-600 hover:bg-gray-50 transition-all"
+                data-tab="progress">
+            <i class="bi bi-bar-chart-line mr-2"></i>Progress
+        </button>
+        <button type="button" class="tab-btn flex-1 px-6 py-3 rounded-xl font-medium text-gray-600 hover:bg-gray-50 transition-all"
+                data-tab="history">
+            <i class="bi bi-clock-history mr-2"></i>Riwayat
+        </button>
+    </div>
+    
+    <!-- Dataset Tab -->
+    <div id="tab-dataset" class="tab-content active space-y-6">
+        <!-- Active Dataset Banner -->
+        <div class="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-4 shadow-lg shadow-green-500/20">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                        <i class="bi bi-folder-check text-white text-2xl"></i>
+                    </div>
+                    <div class="text-white">
+                        <p class="text-sm opacity-80">Dataset Aktif</p>
+                        <p class="text-xl font-bold">
+                            {% if active_dataset %}
+                                {{ active_dataset.name }}
+                            {% else %}
+                                {{ dataset_path.split('/')[-1] or dataset_path.split('\\')[-1] }}
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                <a href="{{ url_for('dataset.index') }}" class="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                    <i class="bi bi-gear"></i>
+                    Kelola Dataset
+                </a>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Dataset Info -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-6 border-b border-gray-100">
+                    <h3 class="text-lg font-semibold text-gray-800">
+                        <i class="bi bi-database mr-2 text-primary-600"></i>
+                        Informasi Dataset
+                    </h3>
+                </div>
+                <div class="p-6">
+                    <div id="dataset-info-loading" class="text-center py-8">
+                        <div class="loading-spinner mx-auto mb-3"></div>
+                        <p class="text-gray-500">Memuat informasi dataset...</p>
+                    </div>
+                    <div id="dataset-info-content" class="hidden">
+                        <!-- Original Dataset -->
+                        <div class="mb-6">
+                            <h4 class="text-sm font-semibold text-gray-700 mb-3">Dataset Asli</h4>
+                            <div id="original-dataset-stats" class="space-y-2"></div>
+                        </div>
+                        
+                        <!-- Splitted Dataset -->
+                        <div id="splitted-section" class="mb-6 hidden">
+                            <h4 class="text-sm font-semibold text-gray-700 mb-3">Dataset Split</h4>
+                            <div class="grid grid-cols-3 gap-3 mb-4">
+                                <div class="bg-green-50 rounded-xl p-3 text-center">
+                                    <p class="text-2xl font-bold text-green-600" id="train-count">-</p>
+                                    <p class="text-xs text-gray-600">Train</p>
+                                </div>
+                                <div class="bg-emerald-50 rounded-xl p-3 text-center">
+                                    <p class="text-2xl font-bold text-emerald-600" id="val-count">-</p>
+                                    <p class="text-xs text-gray-600">Validation</p>
+                                </div>
+                                <div class="bg-orange-50 rounded-xl p-3 text-center">
+                                    <p class="text-2xl font-bold text-orange-600" id="test-count">-</p>
+                                    <p class="text-xs text-gray-600">Test</p>
+                                </div>
+                            </div>
+                            <!-- Split Chart -->
+                            <div class="mt-4">
+                                <canvas id="split-chart" height="150"></canvas>
+                            </div>
+                        </div>
+                        
+                        <!-- Split Button -->
+                        <div id="split-section" class="border-t border-gray-100 pt-4">
+                            <h4 class="text-sm font-semibold text-gray-700 mb-3">Split Dataset</h4>
+                            
+                            <!-- Dataset Selector -->
+                            <div class="mb-4">
+                                <label class="text-xs text-gray-500 mb-1 block">Pilih Dataset untuk Split</label>
+                                <select id="split-dataset-select" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                                    <option value="">-- Gunakan Dataset Aktif --</option>
+                                </select>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-3 mb-4">
+                                <div>
+                                    <label class="text-xs text-gray-500">Test Size</label>
+                                    <input type="number" id="test-size" value="0.15" step="0.01" min="0.05" max="0.3"
+                                           class="w-full px-3 py-2 border rounded-lg text-sm">
+                                </div>
+                                <div>
+                                    <label class="text-xs text-gray-500">Val Size</label>
+                                    <input type="number" id="val-size" value="0.15" step="0.01" min="0.05" max="0.3"
+                                           class="w-full px-3 py-2 border rounded-lg text-sm">
+                                </div>
+                            </div>
+                            <button type="button" id="btn-split-dataset"
+                                    class="w-full gradient-green text-white py-2 rounded-lg font-medium hover:opacity-90 transition-opacity">
+                                <i class="bi bi-scissors mr-2"></i>Split Dataset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Distribution Chart -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-6 border-b border-gray-100">
+                    <h3 class="text-lg font-semibold text-gray-800">
+                        <i class="bi bi-pie-chart mr-2 text-primary-600"></i>
+                        Distribusi Dataset
+                    </h3>
+                </div>
+                <div class="p-6">
+                    <canvas id="distribution-chart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Sample Images -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-6 border-b border-gray-100">
+                <h3 class="text-lg font-semibold text-gray-800">
+                    <i class="bi bi-images mr-2 text-primary-600"></i>
+                    Contoh Gambar per Kelas
+                </h3>
+            </div>
+            <div class="p-6">
+                <div id="sample-images-loading" class="text-center py-8">
+                    <div class="loading-spinner mx-auto mb-3"></div>
+                    <p class="text-gray-500">Memuat contoh gambar...</p>
+                </div>
+                <div id="sample-images-content" class="hidden grid grid-cols-1 md:grid-cols-3 gap-6">
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Training Tab -->
+    <div id="tab-training" class="tab-content space-y-6">
+        <form id="training-form">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Basic Parameters -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100">
+                        <h3 class="text-lg font-semibold text-gray-800">
+                            <i class="bi bi-sliders mr-2 text-primary-600"></i>
+                            Parameter Dasar
+                        </h3>
+                    </div>
+                    <div class="p-6 space-y-5">
+                        <!-- Epochs -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Epochs</label>
+                                <span id="epochs-value" class="text-sm font-bold text-primary-600">10</span>
+                            </div>
+                            <input type="range" id="epochs" name="epochs" min="5" max="100" value="10" step="5"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('epochs')">
+                            <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>5</span>
+                                <span>100</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Batch Size -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Batch Size</label>
+                                <span id="batch_size-value" class="text-sm font-bold text-primary-600">32</span>
+                            </div>
+                            <input type="range" id="batch_size" name="batch_size" min="8" max="64" value="32" step="8"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('batch_size')">
+                            <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>8</span>
+                                <span>64</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Learning Rate -->
+                        <div>
+                            <label class="text-sm font-medium text-gray-700 block mb-2">Learning Rate</label>
+                            <select name="learning_rate" class="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:border-green-500 focus:ring-2 focus:ring-green-100 outline-none">
+                                <option value="0.0001">0.0001</option>
+                                <option value="0.0005">0.0005</option>
+                                <option value="0.001" selected>0.001</option>
+                                <option value="0.005">0.005</option>
+                                <option value="0.01">0.01</option>
+                            </select>
+                        </div>
+                        
+                        <!-- Image Size -->
+                        <div>
+                            <label class="text-sm font-medium text-gray-700 block mb-2">Image Size</label>
+                            <select name="image_size" class="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:border-green-500 focus:ring-2 focus:ring-green-100 outline-none">
+                                <option value="128">128 x 128</option>
+                                <option value="160">160 x 160</option>
+                                <option value="192">192 x 192</option>
+                                <option value="224" selected>224 x 224</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Model Architecture -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100">
+                        <h3 class="text-lg font-semibold text-gray-800">
+                            <i class="bi bi-layers mr-2 text-primary-600"></i>
+                            Arsitektur Model
+                        </h3>
+                    </div>
+                    <div class="p-6 space-y-5">
+                        <!-- Dense Units -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Dense Units</label>
+                                <span id="dense_units-value" class="text-sm font-bold text-primary-600">256</span>
+                            </div>
+                            <input type="range" id="dense_units" name="dense_units" min="64" max="512" value="256" step="64"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('dense_units')">
+                            <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>64</span>
+                                <span>512</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Dropout Rate -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Dropout Rate</label>
+                                <span id="dropout_rate-value" class="text-sm font-bold text-primary-600">0.5</span>
+                            </div>
+                            <input type="range" id="dropout_rate" name="dropout_rate" min="0" max="0.7" value="0.5" step="0.1"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('dropout_rate')">
+                            <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                <span>0</span>
+                                <span>0.7</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Trainable Base -->
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                            <div>
+                                <p class="text-sm font-medium text-gray-700">Trainable Base Model</p>
+                                <p class="text-xs text-gray-500">Fine-tune MobileNetV2 layers</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" name="trainable_base" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+                <!-- Data Augmentation -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100">
+                        <h3 class="text-lg font-semibold text-gray-800">
+                            <i class="bi bi-magic mr-2 text-primary-600"></i>
+                            Data Augmentation
+                        </h3>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <!-- Rotation -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Rotation Range</label>
+                                <span id="rotation_range-value" class="text-sm font-bold text-primary-600">20°</span>
+                            </div>
+                            <input type="range" id="rotation_range" name="rotation_range" min="0" max="45" value="20" step="5"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('rotation_range', '°')">
+                        </div>
+                        
+                        <!-- Zoom -->
+                        <div>
+                            <div class="flex justify-between mb-2">
+                                <label class="text-sm font-medium text-gray-700">Zoom Range</label>
+                                <span id="zoom_range-value" class="text-sm font-bold text-primary-600">0.2</span>
+                            </div>
+                            <input type="range" id="zoom_range" name="zoom_range" min="0" max="0.5" value="0.2" step="0.1"
+                                   class="param-slider w-full accent-green-500" style="accent-color: #22c55e;" oninput="updateSliderValue('zoom_range')">
+                        </div>
+                        
+                        <!-- Horizontal Flip -->
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                            <div>
+                                <p class="text-sm font-medium text-gray-700">Horizontal Flip</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" name="horizontal_flip" checked class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                            </label>
+                        </div>
+                        
+                        <!-- Vertical Flip -->
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                            <div>
+                                <p class="text-sm font-medium text-gray-700">Vertical Flip</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" name="vertical_flip" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Save Options -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100">
+                        <h3 class="text-lg font-semibold text-gray-800">
+                            <i class="bi bi-save mr-2 text-primary-600"></i>
+                            Opsi Penyimpanan
+                        </h3>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <!-- Model Name -->
+                        <div>
+                            <label class="text-sm font-medium text-gray-700 block mb-2">Nama Model</label>
+                            <input type="text" name="model_name" value="daun-padi" 
+                                   class="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:border-green-500 focus:ring-2 focus:ring-green-100 outline-none"
+                                   placeholder="Nama file model">
+                        </div>
+                        
+                        <!-- Save Formats -->
+                        <div class="space-y-3">
+                            <p class="text-sm font-medium text-gray-700">Format Model</p>
+                            <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-700">Keras (.keras)</p>
+                                    <p class="text-xs text-gray-500">Format baru TensorFlow</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" name="save_keras" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                                </label>
+                            </div>
+                            <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-700">H5 (.h5)</p>
+                                    <p class="text-xs text-gray-500">Format legacy</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" name="save_h5" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                                </label>
+                            </div>
+                            <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-700">TFLite (.tflite)</p>
+                                    <p class="text-xs text-gray-500">Untuk mobile/edge</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" name="save_tflite" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Start Training Button -->
+            <div class="mt-6">
+                <button type="submit" id="btn-start-training"
+                        class="w-full gradient-green text-white py-4 rounded-xl text-lg font-semibold hover:opacity-90 transition-opacity shadow-lg">
+                    <i class="bi bi-play-fill mr-2"></i>
+                    Mulai Training
+                </button>
+            </div>
+        </form>
+    </div>
+    
+    <!-- Progress Tab -->
+    <div id="tab-progress" class="tab-content space-y-6">
+        <div id="no-training" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
+            <i class="bi bi-hourglass text-6xl text-gray-300"></i>
+            <h3 class="text-xl font-semibold text-gray-600 mt-4">Tidak Ada Training Aktif</h3>
+            <p class="text-gray-500 mt-2">Mulai training dari tab "Training" untuk melihat progress</p>
+        </div>
+        
+        <div id="training-progress" class="hidden space-y-6">
+            <!-- Progress Header -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="loading-spinner"></div>
+                        <h3 class="text-lg font-semibold text-gray-800">Training Berjalan</h3>
+                    </div>
+                    <span id="progress-status" class="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">
+                        In Progress
+                    </span>
+                </div>
+                
+                <!-- Overall Progress -->
+                <div class="mb-4">
+                    <div class="flex justify-between text-sm mb-2">
+                        <span class="text-gray-600">Epoch <span id="current-epoch">0</span> / <span id="total-epochs">0</span></span>
+                        <span class="font-medium text-primary-600"><span id="progress-percent">0</span>%</span>
+                    </div>
+                    <div class="w-full h-4 bg-gray-100 rounded-full overflow-hidden">
+                        <div id="progress-bar" class="h-full gradient-green transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+                
+                <!-- Current Metrics -->
+                <div class="grid grid-cols-4 gap-4">
+                    <div class="bg-green-50 rounded-xl p-3 text-center">
+                        <p class="text-xl font-bold text-green-600" id="current-train-acc">-</p>
+                        <p class="text-xs text-gray-600">Train Acc</p>
+                    </div>
+                    <div class="bg-emerald-50 rounded-xl p-3 text-center">
+                        <p class="text-xl font-bold text-emerald-600" id="current-val-acc">-</p>
+                        <p class="text-xs text-gray-600">Val Acc</p>
+                    </div>
+                    <div class="bg-orange-50 rounded-xl p-3 text-center">
+                        <p class="text-xl font-bold text-orange-600" id="current-train-loss">-</p>
+                        <p class="text-xs text-gray-600">Train Loss</p>
+                    </div>
+                    <div class="bg-red-50 rounded-xl p-3 text-center">
+                        <p class="text-xl font-bold text-red-600" id="current-val-loss">-</p>
+                        <p class="text-xs text-gray-600">Val Loss</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Live Charts -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <h4 class="font-semibold text-gray-800 mb-4">Accuracy Progress</h4>
+                    <canvas id="live-accuracy-chart" height="200"></canvas>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <h4 class="font-semibold text-gray-800 mb-4">Loss Progress</h4>
+                    <canvas id="live-loss-chart" height="200"></canvas>
+                </div>
+            </div>
+            
+            <!-- Epoch History Table -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-6 border-b border-gray-100">
+                    <h4 class="font-semibold text-gray-800">Riwayat Epoch</h4>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Epoch</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Train Acc</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Val Acc</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Train Loss</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Val Loss</th>
+                            </tr>
+                        </thead>
+                        <tbody id="epoch-history-body" class="divide-y divide-gray-100">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- History Tab -->
+    <div id="tab-history" class="tab-content">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                <h3 class="text-lg font-semibold text-gray-800">
+                    <i class="bi bi-clock-history mr-2 text-primary-600"></i>
+                    Riwayat Training
+                </h3>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Tanggal</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Nama Model</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Epochs</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Akurasi</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                            <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for session in training_sessions %}
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-6 py-4 text-sm text-gray-600">
+                                {{ session.created_at.strftime('%d/%m/%Y %H:%M') }}
+                            </td>
+                            <td class="px-6 py-4 text-sm font-medium text-gray-800">
+                                {{ session.model_name }}
+                            </td>
+                            <td class="px-6 py-4 text-sm text-gray-600">
+                                {{ session.epochs }}
+                            </td>
+                            <td class="px-6 py-4">
+                                {% if session.test_accuracy %}
+                                <span class="px-2 py-1 text-sm font-medium rounded-lg
+                                    {{ 'bg-green-100 text-green-700' if session.test_accuracy >= 0.9 else
+                                       'bg-yellow-100 text-yellow-700' if session.test_accuracy >= 0.7 else
+                                       'bg-red-100 text-red-700' }}">
+                                    {{ "%.2f"|format(session.test_accuracy * 100) }}%
+                                </span>
+                                {% else %}
+                                <span class="text-gray-400">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="px-2 py-1 text-xs font-medium rounded-full
+                                    {{ 'bg-green-100 text-green-700' if session.status == 'completed' else
+                                       'bg-yellow-100 text-yellow-700' if session.status == 'running' else
+                                       'bg-red-100 text-red-700' }}">
+                                    {{ session.status }}
+                                </span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <a href="{{ url_for('admin.training_detail', session_id=session.id) }}"
+                                   class="text-primary-600 hover:text-primary-700 text-sm font-medium">
+                                    Detail
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="px-6 py-12 text-center text-gray-500">
+                                Belum ada riwayat training
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Tab functionality
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const tabId = this.dataset.tab;
+            
+            // Update buttons
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('active');
+                b.classList.add('text-gray-600', 'hover:bg-gray-50');
+            });
+            this.classList.add('active');
+            this.classList.remove('text-gray-600', 'hover:bg-gray-50');
+            
+            // Update content
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+        });
+    });
+    
+    // Slider value update with fill color
+    function updateSliderValue(id, suffix = '') {
+        const slider = document.getElementById(id);
+        const display = document.getElementById(id + '-value');
+        display.textContent = slider.value + suffix;
+        
+        // Update slider fill
+        const min = parseFloat(slider.min);
+        const max = parseFloat(slider.max);
+        const val = parseFloat(slider.value);
+        const percent = ((val - min) / (max - min)) * 100;
+        slider.style.setProperty('--value', percent + '%');
+    }
+    
+    // Initialize all sliders
+    function initSliders() {
+        document.querySelectorAll('.param-slider').forEach(slider => {
+            const min = parseFloat(slider.min);
+            const max = parseFloat(slider.max);
+            const val = parseFloat(slider.value);
+            const percent = ((val - min) / (max - min)) * 100;
+            slider.style.setProperty('--value', percent + '%');
+        });
+    }
+    
+    // Charts
+    let distributionChart = null;
+    let splitChart = null;
+    let liveAccuracyChart = null;
+    let liveLossChart = null;
+    
+    // Initialize live charts
+    function initLiveCharts() {
+        const accCtx = document.getElementById('live-accuracy-chart').getContext('2d');
+        liveAccuracyChart = new Chart(accCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Train Accuracy',
+                    data: [],
+                    borderColor: '#22c55e',
+                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                    tension: 0.3,
+                    fill: true
+                }, {
+                    label: 'Val Accuracy',
+                    data: [],
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    tension: 0.3,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { min: 0, max: 1 }
+                }
+            }
+        });
+        
+        const lossCtx = document.getElementById('live-loss-chart').getContext('2d');
+        liveLossChart = new Chart(lossCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Train Loss',
+                    data: [],
+                    borderColor: '#f97316',
+                    backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                    tension: 0.3,
+                    fill: true
+                }, {
+                    label: 'Val Loss',
+                    data: [],
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    tension: 0.3,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { min: 0 }
+                }
+            }
+        });
+    }
+    
+    // Load dataset info
+    async function loadDatasetInfo() {
+        try {
+            const response = await fetch('{{ url_for("admin.get_dataset_info") }}');
+            const data = await response.json();
+            
+            document.getElementById('dataset-info-loading').classList.add('hidden');
+            document.getElementById('dataset-info-content').classList.remove('hidden');
+            
+            // Original dataset
+            let html = '';
+            let total = 0;
+            Object.entries(data.original).forEach(([cls, count]) => {
+                html += `<div class="flex justify-between p-2 bg-gray-50 rounded-lg">
+                    <span class="text-sm text-gray-700">${cls}</span>
+                    <span class="text-sm font-medium text-gray-800">${count}</span>
+                </div>`;
+                total += count;
+            });
+            html += `<div class="flex justify-between p-2 bg-primary-50 rounded-lg mt-2">
+                <span class="text-sm font-medium text-primary-700">Total</span>
+                <span class="text-sm font-bold text-primary-700">${total}</span>
+            </div>`;
+            document.getElementById('original-dataset-stats').innerHTML = html;
+            
+            // Populate dataset selector for split
+            const splitDatasetSelect = document.getElementById('split-dataset-select');
+            if (data.available_datasets && data.available_datasets.length > 0) {
+                splitDatasetSelect.innerHTML = '<option value="">-- Gunakan Dataset Aktif --</option>' +
+                    data.available_datasets.map(d => 
+                        `<option value="${d.id}" ${d.is_active ? 'selected' : ''}>${d.name} (${d.total_images} images)${d.is_active ? ' ★' : ''}</option>`
+                    ).join('');
+            }
+            
+            // Splitted dataset
+            if (data.splitted) {
+                document.getElementById('splitted-section').classList.remove('hidden');
+                document.getElementById('train-count').textContent = data.splitted.train;
+                document.getElementById('val-count').textContent = data.splitted.val;
+                document.getElementById('test-count').textContent = data.splitted.test;
+                
+                // Create split chart with per-class data
+                if (data.splitted.per_class && Object.keys(data.splitted.per_class).length > 0) {
+                    const classNames = Object.keys(data.splitted.per_class);
+                    createSplitChart(classNames, data.splitted.per_class);
+                }
+            } else {
+                document.getElementById('splitted-section').classList.add('hidden');
+            }
+            
+            // Distribution chart
+            const chartData = Object.entries(data.original);
+            createDistributionChart(chartData.map(d => d[0]), chartData.map(d => d[1]));
+            
+        } catch (error) {
+            console.error('Error loading dataset info:', error);
+        }
+    }
+    
+    function createDistributionChart(labels, values) {
+        const ctx = document.getElementById('distribution-chart').getContext('2d');
+        if (distributionChart) distributionChart.destroy();
+        
+        distributionChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: ['#22c55e', '#10b981', '#14b8a6'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+    }
+    
+    function createSplitChart(classNames, perClassData) {
+        const canvas = document.getElementById('split-chart');
+        if (!canvas) return;
+        
+        const ctx = canvas.getContext('2d');
+        if (splitChart) splitChart.destroy();
+        
+        // Extract data for grouped bar chart
+        const trainData = classNames.map(cls => perClassData[cls]?.train || 0);
+        const valData = classNames.map(cls => perClassData[cls]?.val || 0);
+        const testData = classNames.map(cls => perClassData[cls]?.test || 0);
+        
+        // Capitalize class names
+        const labels = classNames.map(name => name.charAt(0).toUpperCase() + name.slice(1));
+        
+        splitChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Train',
+                        data: trainData,
+                        backgroundColor: '#22c55e',
+                        borderRadius: 4,
+                        barPercentage: 0.8,
+                        categoryPercentage: 0.8
+                    },
+                    {
+                        label: 'Validation',
+                        data: valData,
+                        backgroundColor: '#3b82f6',
+                        borderRadius: 4,
+                        barPercentage: 0.8,
+                        categoryPercentage: 0.8
+                    },
+                    {
+                        label: 'Test',
+                        data: testData,
+                        backgroundColor: '#f97316',
+                        borderRadius: 4,
+                        barPercentage: 0.8,
+                        categoryPercentage: 0.8
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 20,
+                            usePointStyle: true,
+                            pointStyle: 'rect'
+                        }
+                    },
+                    title: {
+                        display: true,
+                        text: 'Distribusi Data per Kelas',
+                        font: { size: 14, weight: '600' },
+                        padding: { bottom: 20 }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        title: {
+                            display: true,
+                            text: 'Jumlah Gambar',
+                            font: { size: 12 }
+                        }
+                    },
+                    x: {
+                        grid: { display: false },
+                        title: {
+                            display: true,
+                            text: 'Kelas',
+                            font: { size: 12 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Load sample images
+    async function loadSampleImages() {
+        try {
+            const response = await fetch('{{ url_for("admin.get_sample_images") }}');
+            const data = await response.json();
+            
+            document.getElementById('sample-images-loading').classList.add('hidden');
+            document.getElementById('sample-images-content').classList.remove('hidden');
+            
+            let html = '';
+            Object.entries(data).forEach(([cls, images]) => {
+                html += `<div>
+                    <h4 class="font-semibold text-gray-800 mb-3 capitalize">${cls}</h4>
+                    <div class="grid grid-cols-2 gap-2">`;
+                images.slice(0, 4).forEach(img => {
+                    // img can be object {name, data} or string
+                    const src = typeof img === 'object' ? img.data : `data:image/jpeg;base64,${img}`;
+                    html += `<img src="${src}" class="w-full h-24 object-cover rounded-lg">`;
+                });
+                html += `</div></div>`;
+            });
+            document.getElementById('sample-images-content').innerHTML = html;
+            
+        } catch (error) {
+            console.error('Error loading sample images:', error);
+        }
+    }
+    
+    // Split dataset
+    document.getElementById('btn-split-dataset').addEventListener('click', async function() {
+        const testSize = document.getElementById('test-size').value;
+        const valSize = document.getElementById('val-size').value;
+        const datasetId = document.getElementById('split-dataset-select').value;
+        
+        this.disabled = true;
+        this.innerHTML = '<div class="loading-spinner inline-block mr-2"></div>Splitting...';
+        
+        try {
+            const requestBody = {
+                test_size: parseFloat(testSize), 
+                val_size: parseFloat(valSize)
+            };
+            if (datasetId) {
+                requestBody.dataset_id = parseInt(datasetId);
+            }
+            
+            const response = await fetch('{{ url_for("admin.split_dataset") }}', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(requestBody)
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                showNotification('Dataset berhasil di-split! Total ' + data.total + ' gambar.', 'success');
+                loadDatasetInfo();
+            } else {
+                showNotification('Error: ' + data.error, 'error');
+            }
+        } catch (error) {
+            showNotification('Error splitting dataset', 'error');
+        }
+        
+        this.disabled = false;
+        this.innerHTML = '<i class="bi bi-scissors mr-2"></i>Split Dataset';
+    });
+    
+    // Training form
+    document.getElementById('training-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(this);
+        const params = {
+            epochs: parseInt(document.getElementById('epochs').value),
+            batch_size: parseInt(document.getElementById('batch_size').value),
+            learning_rate: parseFloat(formData.get('learning_rate')),
+            image_size: parseInt(formData.get('image_size')),
+            dense_units: parseInt(document.getElementById('dense_units').value),
+            dropout_rate: parseFloat(document.getElementById('dropout_rate').value),
+            trainable_base: formData.get('trainable_base') === 'on',
+            rotation_range: parseInt(document.getElementById('rotation_range').value),
+            zoom_range: parseFloat(document.getElementById('zoom_range').value),
+            horizontal_flip: formData.get('horizontal_flip') === 'on',
+            vertical_flip: formData.get('vertical_flip') === 'on',
+            model_name: formData.get('model_name'),
+            save_keras: formData.get('save_keras') === 'on',
+            save_h5: formData.get('save_h5') === 'on',
+            save_tflite: formData.get('save_tflite') === 'on'
+        };
+        
+        const btn = document.getElementById('btn-start-training');
+        btn.disabled = true;
+        btn.innerHTML = '<div class="loading-spinner inline-block mr-2"></div>Memulai Training...';
+        
+        try {
+            const response = await fetch('{{ url_for("admin.start_training") }}', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(params)
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                // Switch to progress tab
+                document.querySelector('[data-tab="progress"]').click();
+                startProgressPolling();
+            } else {
+                showNotification('Error: ' + data.error, 'error');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-play-fill mr-2"></i>Mulai Training';
+            }
+        } catch (error) {
+            showNotification('Error starting training', 'error');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-play-fill mr-2"></i>Mulai Training';
+        }
+    });
+    
+    // Progress polling
+    let progressInterval = null;
+    
+    function startProgressPolling() {
+        document.getElementById('no-training').classList.add('hidden');
+        document.getElementById('training-progress').classList.remove('hidden');
+        
+        if (!liveAccuracyChart) initLiveCharts();
+        
+        // Reset charts
+        liveAccuracyChart.data.labels = [];
+        liveAccuracyChart.data.datasets[0].data = [];
+        liveAccuracyChart.data.datasets[1].data = [];
+        liveAccuracyChart.update();
+        
+        liveLossChart.data.labels = [];
+        liveLossChart.data.datasets[0].data = [];
+        liveLossChart.data.datasets[1].data = [];
+        liveLossChart.update();
+        
+        document.getElementById('epoch-history-body').innerHTML = '';
+        
+        progressInterval = setInterval(pollProgress, 2000);
+        pollProgress();
+    }
+    
+    async function pollProgress() {
+        try {
+            const response = await fetch('{{ url_for("admin.get_training_progress") }}');
+            const data = await response.json();
+            
+            if (data.is_training) {
+                const progress = data.progress;
+                
+                document.getElementById('current-epoch').textContent = progress.current_epoch;
+                document.getElementById('total-epochs').textContent = progress.total_epochs;
+                
+                const percent = Math.round((progress.current_epoch / progress.total_epochs) * 100);
+                document.getElementById('progress-percent').textContent = percent;
+                document.getElementById('progress-bar').style.width = percent + '%';
+                
+                // Update metrics
+                if (progress.history && progress.history.length > 0) {
+                    const last = progress.history[progress.history.length - 1];
+                    document.getElementById('current-train-acc').textContent = (last.accuracy * 100).toFixed(2) + '%';
+                    document.getElementById('current-val-acc').textContent = (last.val_accuracy * 100).toFixed(2) + '%';
+                    document.getElementById('current-train-loss').textContent = last.loss.toFixed(4);
+                    document.getElementById('current-val-loss').textContent = last.val_loss.toFixed(4);
+                    
+                    // Update charts
+                    liveAccuracyChart.data.labels = progress.history.map((_, i) => 'E' + (i+1));
+                    liveAccuracyChart.data.datasets[0].data = progress.history.map(h => h.accuracy);
+                    liveAccuracyChart.data.datasets[1].data = progress.history.map(h => h.val_accuracy);
+                    liveAccuracyChart.update();
+                    
+                    liveLossChart.data.labels = progress.history.map((_, i) => 'E' + (i+1));
+                    liveLossChart.data.datasets[0].data = progress.history.map(h => h.loss);
+                    liveLossChart.data.datasets[1].data = progress.history.map(h => h.val_loss);
+                    liveLossChart.update();
+                    
+                    // Update table
+                    let tableHtml = '';
+                    progress.history.forEach((h, i) => {
+                        tableHtml += `<tr>
+                            <td class="px-6 py-3 text-sm font-medium">${i+1}</td>
+                            <td class="px-6 py-3 text-sm text-green-600">${(h.accuracy * 100).toFixed(2)}%</td>
+                            <td class="px-6 py-3 text-sm text-emerald-600">${(h.val_accuracy * 100).toFixed(2)}%</td>
+                            <td class="px-6 py-3 text-sm text-orange-600">${h.loss.toFixed(4)}</td>
+                            <td class="px-6 py-3 text-sm text-red-600">${h.val_loss.toFixed(4)}</td>
+                        </tr>`;
+                    });
+                    document.getElementById('epoch-history-body').innerHTML = tableHtml;
+                }
+            } else {
+                // Training completed or stopped
+                clearInterval(progressInterval);
+                document.getElementById('progress-status').textContent = 'Completed';
+                document.getElementById('progress-status').className = 'px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium';
+                
+                // Hide spinner
+                const spinner = document.querySelector('#training-progress .loading-spinner');
+                if (spinner) spinner.style.display = 'none';
+                
+                const btn = document.getElementById('btn-start-training');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-play-fill mr-2"></i>Mulai Training';
+                
+                // Show completion message and redirect to training detail page
+                showNotification('Training selesai! Mengalihkan ke detail riwayat...', 'success');
+                
+                // Redirect to training detail page with session_id
+                const sessionId = data.session_id;
+                setTimeout(() => {
+                    if (sessionId) {
+                        window.location.href = `/admin/training/${sessionId}`;
+                    } else {
+                        window.location.href = '{{ url_for("admin.training") }}';
+                    }
+                }, 1500);
+            }
+        } catch (error) {
+            console.error('Error polling progress:', error);
+        }
+    }
+    
+    // Check if training is already running on load
+    async function checkTrainingStatus() {
+        try {
+            const response = await fetch('{{ url_for("admin.get_training_progress") }}');
+            const data = await response.json();
+            
+            if (data.is_training) {
+                document.querySelector('[data-tab="progress"]').click();
+                startProgressPolling();
+            }
+        } catch (error) {
+            console.error('Error checking training status:', error);
+        }
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        initSliders();
+        loadDatasetInfo();
+        loadSampleImages();
+        checkTrainingStatus();
+    });
+    
+    // Notification helper
+    function showNotification(message, type = 'info') {
+        const notification = document.createElement('div');
+        notification.className = `fixed top-4 right-4 z-[200] px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 animate-slide-in ${
+            type === 'success' ? 'bg-green-500 text-white' :
+            type === 'error' ? 'bg-red-500 text-white' :
+            type === 'warning' ? 'bg-yellow-500 text-white' :
+            'bg-blue-500 text-white'
+        }`;
+        
+        const icon = type === 'success' ? 'check-circle' :
+                     type === 'error' ? 'x-circle' :
+                     type === 'warning' ? 'exclamation-circle' : 'info-circle';
+        
+        notification.innerHTML = `<i class="bi bi-${icon}"></i><span>${message}</span>`;
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            notification.style.transform = 'translateX(100%)';
+            setTimeout(() => notification.remove(), 300);
+        }, 3000);
+    }
+</script>
+
+<style>
+    @keyframes slide-in {
+        from {
+            opacity: 0;
+            transform: translateX(100%);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+    .animate-slide-in {
+        animation: slide-in 0.3s ease-out;
+    }
+</style>
+{% endblock %}
